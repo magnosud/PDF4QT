@@ -28,11 +28,33 @@
 #include "pdfapplicationtranslator.h"
 #include "pdfsettings.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QSettings>
 #include <QApplication>
 #include <QCommandLineParser>
 
 #include "pdfdbgheap.h"
+
+class KlipPdfMainHelper
+{
+public:
+    KlipPdfMainHelper() = delete;
+
+    /// Settings and the list of recent files of PDF4QT Editor are copied, when
+    /// the application is started for the first time.
+    static void takeOverSettings()
+    {
+        const QSettings settings(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(), QCoreApplication::applicationName());
+        const QSettings oldSettings(QSettings::IniFormat, QSettings::UserScope, "MelkaJ", "PDF4QT Editor");
+        if (!QFile::exists(settings.fileName()) && QFile::exists(oldSettings.fileName()))
+        {
+            QDir().mkpath(QFileInfo(settings.fileName()).absolutePath());
+            QFile::copy(oldSettings.fileName(), settings.fileName());
+        }
+    }
+};
 
 int main(int argc, char *argv[])
 {
@@ -43,10 +65,10 @@ int main(int argc, char *argv[])
     QApplication::setAttribute(Qt::AA_CompressHighFrequencyEvents, true);
     QApplication application(argc, argv);
 
-    QCoreApplication::setOrganizationName("MelkaJ");
-    QCoreApplication::setApplicationName("PDF4QT Editor");
+    QCoreApplication::setOrganizationName("KlipTools");
+    QCoreApplication::setApplicationName("KlipPDF");
     QCoreApplication::setApplicationVersion(pdf::PDF_LIBRARY_VERSION);
-    QApplication::setApplicationDisplayName(QApplication::translate("Application", "PDF4QT Editor"));
+    QApplication::setApplicationDisplayName(QApplication::translate("Application", "KlipPDF"));
 
     QCommandLineOption noDrm("no-drm", "Disable DRM settings of documents.");
     QCommandLineOption lightGui("theme-light", "Use a light theme for the GUI.");
@@ -64,6 +86,7 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument("file", "The PDF file to open.");
     parser.process(application);
     pdf::PDFSettings::applyCommandLineSettingsPath(parser);
+    KlipPdfMainHelper::takeOverSettings();
 
     if (parser.isSet(noDrm))
     {
@@ -99,7 +122,7 @@ int main(int argc, char *argv[])
 
     pdf::PDFWidgetUtils::setDarkTheme(isLightGui, isDarkGui);
 
-    QIcon appIcon(":/app-icon.svg");
+    QIcon appIcon(":/app-icon.png");
     QApplication::setWindowIcon(appIcon);
 
     pdfviewer::PDFEditorMainWindow mainWindow;

@@ -227,6 +227,10 @@ private:
     bool m_isSaving;
     /// True while a local undo/redo restore is in progress.
     bool m_isUndoRedoInProgress;
+
+    /// True, if the user has changed the content since the editing was started
+    bool m_isContentChanged = false;
+
     /// Timeline of scene snapshots used by the local undo action.
     std::vector<pdf::PDFPageContentScene::SceneState> m_undoStates;
     /// Timeline of scene snapshots used by the local redo action.

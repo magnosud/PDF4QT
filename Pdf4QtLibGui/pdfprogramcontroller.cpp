@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 #include "pdfprogramcontroller.h"
+#include "pdfprintdialog.h"
 #include "pdfdrawwidget.h"
 #include "pdfannotation.h"
 #include "pdfform.h"
@@ -64,7 +65,6 @@
 
 #include <QMenu>
 #include <QPrinter>
-#include <QPrintDialog>
 #include <QMessageBox>
 #include <QDesktopServices>
 #include <QApplication>
@@ -703,7 +703,13 @@ void PDFProgramController::initialize(Features features,
 
     if (m_recentFileManager)
     {
-        connect(m_recentFileManager, &PDFRecentFileManager::fileOpenRequest, this, &PDFProgramController::openDocument);
+        connect(m_recentFileManager, &PDFRecentFileManager::fileOpenRequest, this, [this](const QString& fileName)
+        {
+            if (askForSaveDocumentBeforeClose())
+            {
+                openDocument(fileName);
+            }
+        });
 
         for (QAction* action : m_recentFileManager->getActions())
         {
@@ -803,6 +809,11 @@ void PDFProgramController::finishInitialization()
 
 void PDFProgramController::performPrint()
 {
+    if (m_writeUnwrittenChangesSilently && !writeUnwrittenChanges())
+    {
+        return;
+    }
+
     // Are we allowed to print in high resolution? If yes, then print in high resolution,
     // otherwise print in low resolution. If this action is triggered, then print operation
     // should be allowed (at least print in low resolution).
@@ -814,95 +825,61 @@ void PDFProgramController::performPrint()
         printerMode = QPrinter::ScreenResolution;
     }
 
-    // Run print dialog
-    QPrinter printer(printerMode);
-    QPrintDialog printDialog(&printer, m_mainWindow);
-    printDialog.setOptions(QPrintDialog::PrintPageRange | QPrintDialog::PrintShowPageSize | QPrintDialog::PrintCollateCopies | QPrintDialog::PrintSelection);
-    printDialog.setOption(QPrintDialog::PrintCurrentPage, m_pdfWidget->getDrawWidget()->getCurrentPages().size() == 1);
-    printDialog.setMinMax(1, int(m_pdfDocument->getCatalog()->getPageCount()));
-    if (printDialog.exec() == QPrintDialog::Accepted)
+    // Everything needed to draw a page, it lives as long as the dialog uses it
+    struct PrintContext
     {
-        std::vector<pdf::PDFInteger> pageIndices;
-        switch (printDialog.printRange())
-        {
-            case QAbstractPrintDialog::AllPages:
-            {
-                pageIndices.resize(m_pdfDocument->getCatalog()->getPageCount(), 0);
-                std::iota(pageIndices.begin(), pageIndices.end(), 0);
-                break;
-            }
+        pdf::PDFDocumentPointer document;
+        pdf::PDFCMSPointer cms;
+        std::unique_ptr<pdf::PDFOptionalContentActivity> optionalContentActivity;
+        std::unique_ptr<pdf::PDFRenderer> renderer;
+    };
 
-            case QAbstractPrintDialog::Selection:
-            case QAbstractPrintDialog::CurrentPage:
-            {
-                pageIndices = m_pdfWidget->getDrawWidget()->getCurrentPages();
-                break;
-            }
+    const pdf::PDFCatalog* catalog = m_pdfDocument->getCatalog();
+    const std::vector<pdf::PDFInteger> currentPages = m_pdfWidget->getDrawWidget()->getCurrentPages();
+    pdf::PDFDrawWidgetProxy* proxy = m_pdfWidget->getDrawWidgetProxy();
 
-            case QAbstractPrintDialog::PageRange:
-            {
-                const pdf::PDFInteger fromPage = printDialog.fromPage();
-                const pdf::PDFInteger toPage = printDialog.toPage();
-                const pdf::PDFInteger pageCount = toPage - fromPage + 1;
-                if (pageCount > 0)
-                {
-                    pageIndices.resize(pageCount, 0);
-                    std::iota(pageIndices.begin(), pageIndices.end(), fromPage - 1);
-                }
-                break;
-            }
+    std::shared_ptr<PrintContext> context = std::make_shared<PrintContext>();
+    context->document = m_pdfDocument;
+    context->cms = proxy->getCMSManager()->getCurrentCMS();
+    context->optionalContentActivity = std::make_unique<pdf::PDFOptionalContentActivity>(m_pdfDocument.data(), pdf::OCUsage::Print, nullptr);
+    context->renderer = std::make_unique<pdf::PDFRenderer>(m_pdfDocument.data(), proxy->getFontCache(), proxy->getIccProfileCache(), context->cms.data(), context->optionalContentActivity.get(), proxy->getFeatures(), proxy->getMeshQualitySettings());
 
-            default:
-                Q_ASSERT(false);
-                break;
-        }
+    // The same function draws the preview and the printed pages, so the preview
+    // always displays, what will be printed.
+    PDFPrintDialog::Document printedDocument;
+    printedDocument.name = m_fileInfo.fileName;
+    printedDocument.currentPage = !currentPages.empty() ? currentPages.front() : 0;
+    for (size_t i = 0; i < catalog->getPageCount(); ++i)
+    {
+        const pdf::PDFPage* page = catalog->getPage(i);
+        printedDocument.pageSizes.push_back(page->getRotatedMediaBox().size() * page->getUserUnit());
+    }
+    printedDocument.drawPage = [context](QPainter* painter, const QRectF& rectangle, pdf::PDFInteger pageIndex)
+    {
+        context->renderer->render(painter, rectangle, pageIndex);
+    };
 
-        if (pageIndices.empty())
-        {
-            // Nothing to be printed
-            return;
-        }
-
+    PDFPrintDialog* dialog = new PDFPrintDialog(std::move(printedDocument), printerMode, m_mainWindow);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog]()
+    {
         pdf::ProgressStartupInfo info;
         info.showDialog = true;
         info.text = tr("Printing document");
-        m_progress->start(pageIndices.size(), qMove(info));
-        printer.setFullPage(true);
-        QPainter painter(&printer);
-
-        const pdf::PDFCatalog* catalog = m_pdfDocument->getCatalog();
-        pdf::PDFDrawWidgetProxy* proxy = m_pdfWidget->getDrawWidgetProxy();
-        pdf::PDFOptionalContentActivity optionalContentActivity(m_pdfDocument.data(), pdf::OCUsage::Print, nullptr);
-        pdf::PDFCMSPointer cms = proxy->getCMSManager()->getCurrentCMS();
-        pdf::PDFRenderer renderer(m_pdfDocument.get(), proxy->getFontCache(), proxy->getIccProfileCache(), cms.data(), &optionalContentActivity, proxy->getFeatures(), proxy->getMeshQualitySettings());
-
-        const pdf::PDFInteger lastPage = pageIndices.back();
-        for (const pdf::PDFInteger pageIndex : pageIndices)
-        {
-            const pdf::PDFPage* page = catalog->getPage(pageIndex);
-            Q_ASSERT(page);
-
-            QRectF mediaBox = page->getRotatedMediaBox();
-            QRectF paperRect = printer.pageLayout().fullRectPixels(printer.resolution());
-            QSizeF scaledSize = mediaBox.size().scaled(paperRect.size(), Qt::KeepAspectRatio);
-            mediaBox.setSize(scaledSize);
-            mediaBox.moveCenter(paperRect.center());
-
-            renderer.render(&painter, mediaBox, pageIndex);
-            m_progress->step();
-
-            if (pageIndex != lastPage)
-            {
-                if (!printer.newPage())
-                {
-                    break;
-                }
-            }
-        }
-
-        painter.end();
+        m_progress->start(dialog->getPageIndices().size(), qMove(info));
+        const bool isPrinted = dialog->print([this]() { m_progress->step(); });
         m_progress->finish();
-    }
+
+        if (isPrinted)
+        {
+            showStatusBarMessage(tr("The document was sent to the printer '%1'.").arg(dialog->getPrinterName()));
+        }
+        else
+        {
+            QMessageBox::critical(m_mainWindow, tr("Print"), tr("The document cannot be printed. Check, if the printer '%1' is ready.").arg(dialog->getPrinterName()));
+        }
+    });
+    dialog->open();
 }
 
 void PDFProgramController::onActionTriggered(const pdf::PDFAction* action)
@@ -1297,8 +1274,31 @@ void PDFProgramController::performSave()
     saveDocument(m_fileInfo.originalFileName);
 }
 
+bool PDFProgramController::writeUnwrittenChanges()
+{
+    for (const auto& plugin : m_loadedPlugins)
+    {
+        if (plugin.second->hasUnwrittenChanges() && !plugin.second->writeUnwrittenChanges())
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void PDFProgramController::showStatusBarMessage(const QString& message)
+{
+    m_mainWindowInterface->setStatusBarMessage(message, 0);
+}
+
 bool PDFProgramController::askForWriteUnwrittenChanges()
 {
+    if (m_writeUnwrittenChangesSilently)
+    {
+        return writeUnwrittenChanges();
+    }
+
     // Changes, which are held by a plugin (for example the edited page content),
     // are not a part of the document - they would be lost in the saved file.
     for (const auto& plugin : m_loadedPlugins)
@@ -1405,6 +1405,11 @@ bool PDFProgramController::askForSaveDocumentBeforeClose()
     {
         // Nothing to be done
         return true;
+    }
+
+    if (m_writeUnwrittenChangesSilently && !writeUnwrittenChanges())
+    {
+        return false;
     }
 
     if (m_undoRedoManager && !m_undoRedoManager->isCurrentSaved())
@@ -1975,7 +1980,7 @@ void PDFProgramController::readSettings(Settings settingsFlags)
         if (geometry.isEmpty())
         {
             QRect availableGeometry = QApplication::primaryScreen()->availableGeometry();
-            QRect windowRect(0, 0, availableGeometry.width() / 2, availableGeometry.height() / 2);
+            QRect windowRect(QPoint(0, 0), QSize(1440, 900).boundedTo(availableGeometry.size() * 0.9));
             windowRect = windowRect.translated(availableGeometry.center() - windowRect.center());
             m_mainWindow->setGeometry(windowRect);
         }
@@ -1984,7 +1989,8 @@ void PDFProgramController::readSettings(Settings settingsFlags)
             m_mainWindow->restoreGeometry(geometry);
         }
 
-        QByteArray state = settings.value("windowState", QByteArray()).toByteArray();
+        const QString stateKey = m_mainWindowInterface->getWindowStateKey();
+        QByteArray state = !stateKey.isEmpty() ? settings.value(stateKey, QByteArray()).toByteArray() : QByteArray();
         if (!state.isEmpty())
         {
             m_mainWindow->restoreState(state);
@@ -2800,7 +2806,11 @@ void PDFProgramController::writeSettings()
 
     QSettings settings(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(), QCoreApplication::applicationName());
     settings.setValue("geometry", m_mainWindow->saveGeometry());
-    settings.setValue("windowState", m_mainWindow->saveState());
+    const QString stateKey = m_mainWindowInterface->getWindowStateKey();
+    if (!stateKey.isEmpty())
+    {
+        settings.setValue(stateKey, m_mainWindow->saveState());
+    }
 
     m_settings->writeSettings(settings);
 
@@ -2919,7 +2929,7 @@ void PDFProgramController::onPageLayoutChanged()
 void PDFProgramController::onActionOpenTriggered()
 {
     QString fileName = QFileDialog::getOpenFileName(m_mainWindow, tr("Select PDF document"), m_settings->getDirectory(), tr("PDF document (*.pdf)"));
-    if (!fileName.isEmpty())
+    if (!fileName.isEmpty() && askForSaveDocumentBeforeClose())
     {
         openDocument(fileName);
     }

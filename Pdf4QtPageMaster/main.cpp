@@ -70,10 +70,10 @@ int main(int argc, char *argv[])
     QApplication::setAttribute(Qt::AA_CompressHighFrequencyEvents, true);
     QApplication application(argc, argv);
 
-    QCoreApplication::setOrganizationName("MelkaJ");
-    QCoreApplication::setApplicationName("PDF4QT PageMaster");
+    QCoreApplication::setOrganizationName("KlipTools");
+    QCoreApplication::setApplicationName("KlipPDF Pages");
     QCoreApplication::setApplicationVersion(pdf::PDF_LIBRARY_VERSION);
-    QApplication::setApplicationDisplayName(QApplication::translate("Application", "PDF4QT PageMaster"));
+    QApplication::setApplicationDisplayName(QApplication::translate("Application", "KlipPDF Pages"));
 
     QCommandLineOption noDrm("no-drm", "Disable DRM settings of documents.");
     QCommandLineOption lightGui("theme-light", "Use a light theme for the GUI.");
@@ -103,11 +103,12 @@ int main(int argc, char *argv[])
     pdf::PDFApplicationTranslator translator;
     translator.installTranslator();
 
-    QIcon appIcon(":/app-icon.svg");
+    QIcon appIcon(":/app-icon.png");
     QApplication::setWindowIcon(appIcon);
 
     pdfpagemaster::MainWindow mainWindow(nullptr);
     mainWindow.show();
+    mainWindow.addDocuments(parser.positionalArguments());
 
     return application.exec();
 }

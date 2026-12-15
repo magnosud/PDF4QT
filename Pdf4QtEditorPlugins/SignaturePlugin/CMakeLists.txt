@@ -22,12 +22,14 @@
 
 add_library(SignaturePlugin SHARED
     signatureplugin.cpp
+    signaturelibrary.cpp
+    signaturelibrary.h
     signdialog.cpp
     signdialog.ui
     icons.qrc
 )
 
-target_link_libraries(SignaturePlugin PRIVATE Pdf4QtLibCore  Pdf4QtLibWidgets Qt6::Core Qt6::Gui Qt6::Widgets)
+target_link_libraries(SignaturePlugin PRIVATE Pdf4QtLibCore  Pdf4QtLibWidgets Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg)
 
 set_target_properties(SignaturePlugin PROPERTIES
                       VERSION ${PDF4QT_VERSION}

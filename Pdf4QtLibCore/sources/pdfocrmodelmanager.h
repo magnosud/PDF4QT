@@ -163,7 +163,7 @@ public:
     /// Returns the application data root (same as used for the certificates of
     /// the editor). The root is shared by all PDF4QT applications - the editor and
     /// the command line tool see the same downloaded models - so for the applications
-    /// of PDF4QT (organization "MelkaJ") the application name in the standard data
+    /// of PDF4QT (organization "KlipTools") the application name in the standard data
     /// location is replaced by the name of the editor.
     static QString getApplicationDataRoot();
 

@@ -233,6 +233,22 @@ void PDFPageContentEditorStyleSettings::setBrush(const QBrush& brush, bool force
     }
 }
 
+void PDFPageContentEditorStyleSettings::setSimplified(bool simplified)
+{
+    const std::vector<QWidget*> widgets = { ui->penWidthEdit, ui->penWidthLabel, ui->penStyleCombo, ui->penStyleLabel,
+                                            ui->brushStyleLabel, ui->brushStyleCombo, ui->brushColorCombo, ui->brushColorLabel,
+                                            ui->selectBrushColorButton, ui->textAlignmentLabel, ui->textAngleLabel, ui->textAngleEdit };
+    for (QWidget* widget : widgets)
+    {
+        widget->setVisible(!simplified);
+    }
+    for (QRadioButton* radioButton : findChildren<QRadioButton*>())
+    {
+        radioButton->setVisible(!simplified);
+    }
+    ui->penColorLabel->setText(simplified ? tr("Color") : tr("Pen Color"));
+}
+
 void PDFPageContentEditorStyleSettings::setFont(const QFont& font, bool forceUpdate)
 {
     if (m_font != font || forceUpdate)

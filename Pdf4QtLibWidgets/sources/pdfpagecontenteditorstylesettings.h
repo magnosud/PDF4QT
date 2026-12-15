@@ -70,6 +70,9 @@ public:
     void setPen(const QPen& pen, bool forceUpdate);
     void setBrush(const QBrush& brush, bool forceUpdate);
     void setFont(const QFont& font, bool forceUpdate);
+
+    /// Displays only the font, its size and the color
+    void setSimplified(bool simplified);
     void setFontAlignment(Qt::Alignment alignment, bool forceUpdate);
     void setTextAngle(PDFReal angle, bool forceUpdate);
 

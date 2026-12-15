@@ -524,11 +524,24 @@ bool EditorPlugin::hasUnwrittenChanges() const
     // While the page content editing is active, the edited content is held
     // by the scene only - it is written into the document when the editing
     // is finished.
-    return m_scene.isActive();
+    if (!m_scene.isActive())
+    {
+        return false;
+    }
+
+    const bool isTextEdited = m_inlineTextEditing.editor && m_inlineTextEditing.editor->text() != m_inlineTextEditing.run.text;
+    const pdf::PDFCreatePCElementTextTool* textTool = qobject_cast<const pdf::PDFCreatePCElementTextTool*>(m_tools[TextTool]);
+    return m_isContentChanged || isTextEdited || (textTool && textTool->hasUnfinishedText());
 }
 
 bool EditorPlugin::writeUnwrittenChanges()
 {
+    finishInlineTextEditing(true);
+    if (pdf::PDFCreatePCElementTextTool* textTool = qobject_cast<pdf::PDFCreatePCElementTextTool*>(m_tools[TextTool]))
+    {
+        textTool->commitUnfinishedText();
+    }
+
     pdf::PDFTemporaryValueChange guard(&m_isSaving, true);
     return writePageContentToDocument();
 }
@@ -588,6 +601,7 @@ bool EditorPlugin::writePageContentToDocument()
 
     pdf::PDFTemporaryValueChange restoreGuard(&m_isUndoRedoInProgress, true);
     clearUndoRedo();
+    m_isContentChanged = false;
     m_scene.clear();
     m_editedPageContent.clear();
 
@@ -1015,6 +1029,9 @@ void EditorPlugin::setActive(bool active)
             initializeUndoRedo();
         }
 
+        // Activation itself is not a change made by the user
+        m_isContentChanged = false;
+
         m_actions[Activate]->setChecked(active);
         updateActions();
 
@@ -1029,7 +1046,7 @@ void EditorPlugin::setActive(bool active)
 
 void EditorPlugin::onSetActive(bool active)
 {
-    if (m_scene.isActive() && !active && !save())
+    if (!active && hasUnwrittenChanges() && !save())
     {
         updateActions();
         m_actions[Activate]->setChecked(true);
@@ -1132,6 +1149,7 @@ void EditorPlugin::initializeUndoRedo()
 
 void EditorPlugin::createUndoStep()
 {
+    m_isContentChanged = true;
     m_undoStates.emplace_back(m_scene.captureState());
     m_redoStates.clear();
 
@@ -1252,9 +1270,12 @@ void EditorPlugin::updateDockWidget()
     }
 
     // The most used tools for filling of forms are always at the top of the toolbox
-    m_editorWidget->addQuickAction(m_actions[Text], tr("Text"));
-    m_editorWidget->addQuickAction(m_actions[AcceptMark], tr("Check"));
-    m_editorWidget->addQuickAction(m_actions[RejectMark], tr("X"));
+    m_editorWidget->addQuickAction(m_actions[Text], tr("Text"), "text");
+    m_editorWidget->addQuickAction(m_actions[AcceptMark], tr("Check"), "check");
+    m_editorWidget->addQuickAction(m_actions[RejectMark], tr("X"), "x");
+    m_editorWidget->addQuickAction(m_actions[Line], tr("Line"), "line");
+    m_editorWidget->addQuickAction(m_actions[Rectangle], tr("Rectangle"), "rectangle");
+    m_editorWidget->addQuickAction(m_actions[SvgImage], tr("Image"), "image");
     m_editorWidget->setMarkSize(m_markSize);
     connect(m_editorWidget, &pdf::PDFPageContentEditorWidget::markSizeChanged, this, &EditorPlugin::onMarkSizeChanged);
 

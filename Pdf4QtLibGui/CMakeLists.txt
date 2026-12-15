@@ -43,8 +43,12 @@ add_library(Pdf4QtLibGui SHARED
     pdfrendertoimagesdialog.h
     pdfsendmail.cpp
     pdfsendmail.h
+    pdfprintdialog.cpp
+    pdfprintdialog.h
     pdfsidebarwidget.cpp
     pdfsidebarwidget.h
+    pdfsimplelayout.cpp
+    pdfsimplelayout.h
     pdftexttospeech.cpp
     pdftexttospeech.h
     pdfundoredomanager.cpp

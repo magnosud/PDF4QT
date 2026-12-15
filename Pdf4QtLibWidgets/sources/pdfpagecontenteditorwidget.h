@@ -63,7 +63,15 @@ public:
     /// visible at the top of the toolbox, as a button with a short text.
     /// \param action Action
     /// \param text Short text of the button
-    void addQuickAction(QAction* action, const QString& text);
+    /// \param icon Name of the icon in the simplified toolbox (can be empty)
+    void addQuickAction(QAction* action, const QString& text, const QString& icon = QString());
+
+    /// Adds the widget under the most used tools
+    void addQuickWidget(QWidget* widget);
+
+    /// Simplified toolbox displays only the most used tools and the settings of a text,
+    /// everything else is displayed, when the user asks for more options.
+    void setSimplified(bool simplified);
 
     /// Shows or hides the button, which writes the changes into the document. It is
     /// hidden by default, show it only when applyChangesRequested is handled.
@@ -120,6 +128,8 @@ private:
     void onItemSelectionChanged();
     void onItemDoubleClicked(QListWidgetItem* item);
 
+    void updateSimplified();
+
     /// Places the buttons into the grid, so they fit into the width of the toolbox
     void updateButtonGrids();
     static void layoutButtonGrid(QGridLayout* layout, const std::vector<QWidget*>& buttons, int columnCount);
@@ -133,7 +143,11 @@ private:
     std::vector<QWidget*> m_toolButtons;
     std::vector<QWidget*> m_geometryButtons;
     QWidget* m_quickToolsWidget;
-    QHBoxLayout* m_quickButtonsLayout;
+    QGridLayout* m_quickButtonsLayout;
+    std::vector<QToolButton*> m_quickButtons;
+    QToolButton* m_moreOptionsButton = nullptr;
+    bool m_isSimplified = false;
+    bool m_isApplyChangesButtonVisible = false;
     QWidget* m_markSizeWidget;
     QDoubleSpinBox* m_markSizeSpinBox;
     QSize m_toolButtonIconSize;

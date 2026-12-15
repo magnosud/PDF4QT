@@ -26,9 +26,13 @@ add_executable(Pdf4QtEditor
     app.qrc
 )
 
+string(REPLACE "." "," PDF4QT_RC_VERSION "${PDF4QT_VERSION}")
+set_source_files_properties(icon.rc PROPERTIES COMPILE_DEFINITIONS "PDF4QT_RC_VERSION=${PDF4QT_RC_VERSION}")
+
 target_link_libraries(Pdf4QtEditor PRIVATE Pdf4QtLibCore Pdf4QtLibWidgets Pdf4QtLibGui Qt6::Core Qt6::Gui Qt6::Widgets)
 
 set_target_properties(Pdf4QtEditor PROPERTIES
+    OUTPUT_NAME KlipPDF
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PDF4QT_INSTALL_LIB_DIR}

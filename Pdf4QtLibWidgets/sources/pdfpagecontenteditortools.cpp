@@ -588,6 +588,11 @@ void PDFCreatePCElementImageTool::setActiveImpl(bool active)
     }
 }
 
+void PDFCreatePCElementImageTool::setContent(const QByteArray& content)
+{
+    m_element->setContent(content);
+}
+
 bool PDFCreatePCElementImageTool::isSceneMouseEvent(QWidget* widget, QMouseEvent* event) const
 {
     if (m_scene->isMouseGrabbedByScene())
@@ -1070,10 +1075,30 @@ void PDFCreatePCElementTextTool::setActiveImpl(bool active)
     }
     else
     {
+        if (m_isCreatedByClick && !m_textEditWidget->getText().isEmpty())
+        {
+            // Another tool has been chosen, while the text was being typed, the
+            // text must not be lost. Typing is cancelled by the Escape key.
+            addEditedText();
+        }
+
         resetTool();
     }
 
     m_pickTool->setActive(active);
+}
+
+bool PDFCreatePCElementTextTool::hasUnfinishedText() const
+{
+    return isEditing() && !m_textEditWidget->getText().isEmpty();
+}
+
+void PDFCreatePCElementTextTool::commitUnfinishedText()
+{
+    if (hasUnfinishedText())
+    {
+        finishEditing();
+    }
 }
 
 void PDFCreatePCElementTextTool::onPointPicked(PDFInteger pageIndex, QPointF pagePoint)
@@ -1094,6 +1119,12 @@ void PDFCreatePCElementTextTool::onPointPicked(PDFInteger pageIndex, QPointF pag
         m_pickTool->resetTool();
         m_isCreatedByClick = true;
         startEditing(pageIndex, getClickPlacementRectangle(pagePoint, size));
+
+        if (m_textProvider)
+        {
+            m_textEditWidget->setText(m_textProvider());
+            finishEditing();
+        }
         return;
     }
 
@@ -1136,7 +1167,7 @@ void PDFCreatePCElementTextTool::startEditing(PDFInteger pageIndex, QRectF pageR
     removeTool();
 }
 
-void PDFCreatePCElementTextTool::finishEditing()
+void PDFCreatePCElementTextTool::addEditedText()
 {
     m_element->setText(m_textEditWidget->getText());
 
@@ -1162,7 +1193,11 @@ void PDFCreatePCElementTextTool::finishEditing()
         m_scene->addElement(m_element->clone());
         storeLastElementSize(m_element->getRectangle().size());
     }
+}
 
+void PDFCreatePCElementTextTool::finishEditing()
+{
+    addEditedText();
     resetTool();
 
     if (isMultipleElementCreationEnabled())

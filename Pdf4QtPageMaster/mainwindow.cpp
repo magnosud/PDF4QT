@@ -1093,6 +1093,23 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+void MainWindow::addDocuments(const QStringList& fileNames)
+{
+    for (const QString& fileName : fileNames)
+    {
+        insertDocument(fileName, QModelIndex());
+    }
+
+    if (fileNames.size() == 1)
+    {
+        // Pages of a single document are organized, so each page is displayed separately
+        performOperation(Operation::SelectAll);
+        performOperation(Operation::Ungroup);
+        performOperation(Operation::SelectNone);
+    }
+    updateActions();
+}
+
 QSize MainWindow::getMinPageImageSize() const
 {
     return pdf::PDFWidgetUtils::scaleDPI(this, QSize(40, 40));

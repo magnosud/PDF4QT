@@ -491,6 +491,25 @@ if(NOT PDF4QT_BUILD_ONLY_CORE_LIBRARY)
     set_tests_properties(UnitTestsDiffOverlay PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
+if(NOT PDF4QT_BUILD_ONLY_CORE_LIBRARY)
+    add_executable(UnitTestsSimpleLayout
+        tst_simplelayouttest.cpp
+        ../Pdf4QtEditor/app.qrc
+        ../Pdf4QtEditorPlugins/SignaturePlugin/signaturelibrary.cpp
+        ../Pdf4QtEditorPlugins/SignaturePlugin/signaturelibrary.h
+    )
+    target_include_directories(UnitTestsSimpleLayout PRIVATE ${CMAKE_SOURCE_DIR}/Pdf4QtLibGui ${CMAKE_SOURCE_DIR}/Pdf4QtEditorPlugins/SignaturePlugin)
+    target_link_libraries(UnitTestsSimpleLayout PRIVATE Pdf4QtLibGui Pdf4QtLibWidgets Pdf4QtLibCore Qt6::Widgets Qt6::PrintSupport Qt6::Svg Qt6::Test)
+    add_dependencies(UnitTestsSimpleLayout EditorPlugin SignaturePlugin RedactPlugin)
+    set_target_properties(UnitTestsSimpleLayout PROPERTIES
+        WIN32_EXECUTABLE OFF
+        MACOSX_BUNDLE OFF
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PDF4QT_INSTALL_BIN_DIR}
+    )
+    add_test(UnitTestsSimpleLayout "${CMAKE_BINARY_DIR}/${PDF4QT_INSTALL_BIN_DIR}/UnitTestsSimpleLayout")
+    set_tests_properties(UnitTestsSimpleLayout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # The shared libraries must not export the symbols of the statically linked dependencies,
 # which would interpose the system libraries (issue #436)
 if(PDF4QT_LINUX)

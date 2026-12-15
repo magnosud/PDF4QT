@@ -28,6 +28,7 @@
 #include "pdfdocumentbuilder.h"
 #include "pdfcertificatemanagerdialog.h"
 #include "signdialog.h"
+#include "signaturelibrary.h"
 #include "pdfdocumentsigner.h"
 
 #include <QBuffer>
@@ -37,6 +38,10 @@
 #include <QMainWindow>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QLabel>
+#include <QLocale>
+#include <QPainter>
+#include <QVBoxLayout>
 
 namespace pdfplugin
 {
@@ -70,6 +75,8 @@ void SignaturePlugin::setWidget(pdf::PDFWidget* widget)
     QAction* createLineAction = new QAction(QIcon(":/pdfplugins/signatureplugin/create-line.svg"), tr("Create &Line"), this);
     QAction* createDotAction = new QAction(QIcon(":/pdfplugins/signatureplugin/create-dot.svg"), tr("Create &Dot"), this);
     QAction* createSvgImageAction = new QAction(QIcon(":/pdfplugins/signatureplugin/create-svg-image.svg"), tr("Create SVG &Image"), this);
+    QAction* createDateAction = new QAction(QIcon(":/pdfplugins/signatureplugin/create-text.svg"), tr("Create Today's &Date"), this);
+    QAction* createStoredSignatureAction = new QAction(QIcon(":/pdfplugins/signatureplugin/create-freehand-curve.svg"), tr("Place My &Signature"), this);
     QAction* clearAction = new QAction(QIcon(":/pdfplugins/signatureplugin/clear.svg"), tr("Clear All &Graphics"), this);
     QAction* signElectronicallyAction = new QAction(QIcon(":/pdfplugins/signatureplugin/sign-electronically.svg"), tr("Sign &Electronically"), this);
     QAction* signDigitallyAction = new QAction(QIcon(":/pdfplugins/signatureplugin/sign-digitally.svg"), tr("Sign Digitally &With Certificate"), this);
@@ -87,6 +94,8 @@ void SignaturePlugin::setWidget(pdf::PDFWidget* widget)
     createLineAction->setObjectName("signaturetool_createLineAction");
     createDotAction->setObjectName("signaturetool_createDotAction");
     createSvgImageAction->setObjectName("signaturetool_createSvgImageAction");
+    createDateAction->setObjectName("signaturetool_createDateAction");
+    createStoredSignatureAction->setObjectName("signaturetool_createStoredSignatureAction");
     clearAction->setObjectName("signaturetool_clearAction");
     signElectronicallyAction->setObjectName("signaturetool_signElectronicallyAction");
     signDigitallyAction->setObjectName("signaturetool_signDigitallyAction");
@@ -104,6 +113,8 @@ void SignaturePlugin::setWidget(pdf::PDFWidget* widget)
     createLineAction->setCheckable(true);
     createDotAction->setCheckable(true);
     createSvgImageAction->setCheckable(true);
+    createDateAction->setCheckable(true);
+    createStoredSignatureAction->setCheckable(true);
 
     m_actions[Activate] = activateAction;
     m_actions[Text] = createTextAction;
@@ -117,6 +128,8 @@ void SignaturePlugin::setWidget(pdf::PDFWidget* widget)
     m_actions[Line] = createLineAction;
     m_actions[Dot] = createDotAction;
     m_actions[SvgImage] = createSvgImageAction;
+    m_actions[Date] = createDateAction;
+    m_actions[StoredSignature] = createStoredSignatureAction;
     m_actions[Clear] = clearAction;
     m_actions[SignElectronically] = signElectronicallyAction;
     m_actions[SignDigitally] = signDigitallyAction;
@@ -150,7 +163,22 @@ void SignaturePlugin::setWidget(pdf::PDFWidget* widget)
     m_tools[DotTool] = new pdf::PDFCreatePCElementDotTool(widget->getDrawWidgetProxy(), &m_scene, createDotAction, this);
     m_tools[ImageTool] = new pdf::PDFCreatePCElementImageTool(widget->getDrawWidgetProxy(), &m_scene, createSvgImageAction, QByteArray(), true, this);
 
+    pdf::PDFCreatePCElementTextTool* dateTool = new pdf::PDFCreatePCElementTextTool(widget->getDrawWidgetProxy(), &m_scene, createDateAction, this);
+    dateTool->setTextProvider([]()
+    {
+        // Year of a date in a form has usually four digits
+        QString format = QLocale().dateFormat(QLocale::ShortFormat);
+        if (!format.contains("yyyy"))
+        {
+            format.replace("yy", "yyyy");
+        }
+        return QLocale().toString(QDate::currentDate(), format);
+    });
+    m_tools[DateTool] = dateTool;
+    m_tools[StoredSignatureTool] = new pdf::PDFCreatePCElementImageTool(widget->getDrawWidgetProxy(), &m_scene, createStoredSignatureAction, QByteArray(), false, this);
+
     pdf::PDFCreatePCElementTool::setupQuickFillTools(qobject_cast<pdf::PDFCreatePCElementTool*>(m_tools[TextTool]), getMarkTools(), m_markSize);
+    pdf::PDFCreatePCElementTool::setupQuickFillTools(dateTool, { }, m_markSize);
 
     pdf::PDFToolManager* toolManager = widget->getToolManager();
     for (pdf::PDFWidgetTool* tool : m_tools)
@@ -201,6 +229,22 @@ std::vector<QAction*> SignaturePlugin::getActions() const
 QString SignaturePlugin::getPluginMenuName() const
 {
     return tr("Si&gnature");
+}
+
+bool SignaturePlugin::hasUnwrittenChanges() const
+{
+    const pdf::PDFCreatePCElementTextTool* textTool = qobject_cast<const pdf::PDFCreatePCElementTextTool*>(m_tools[TextTool]);
+    return m_scene.isActive() && (!m_scene.isEmpty() || (textTool && textTool->hasUnfinishedText()));
+}
+
+bool SignaturePlugin::writeUnwrittenChanges()
+{
+    if (pdf::PDFCreatePCElementTextTool* textTool = qobject_cast<pdf::PDFCreatePCElementTextTool*>(m_tools[TextTool]))
+    {
+        textTool->commitUnfinishedText();
+    }
+
+    return writeSceneToDocument();
 }
 
 void SignaturePlugin::onSceneChanged(bool graphicsOnly)
@@ -297,33 +341,154 @@ void SignaturePlugin::onSignElectronically()
     Q_ASSERT(m_document);
     Q_ASSERT(!m_scene.isEmpty());
 
-    pdf::PDFColorConvertor convertor;
-
     if (QMessageBox::question(m_dataExchangeInterface->getMainWindow(), tr("Confirm Signature"), tr("Document will be signed electronically. Do you want to continue?"), QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes)
     {
-        pdf::PDFDocumentModifier modifier(m_document);
-
-        std::set<pdf::PDFInteger> pageIndices = m_scene.getPageIndices();
-        for (pdf::PDFInteger pageIndex : pageIndices)
-        {
-            const pdf::PDFPage* page = m_document->getCatalog()->getPage(pageIndex);
-            pdf::PDFPageContentStreamBuilder pageContentStreamBuilder(modifier.getBuilder(),
-                                                                      pdf::PDFContentStreamBuilder::CoordinateSystem::PDF,
-                                                                      pdf::PDFPageContentStreamBuilder::Mode::PlaceAfter);
-            QPainter* painter = pageContentStreamBuilder.begin(page->getPageReference());
-            QList<pdf::PDFRenderError> errors;
-            pdf::PDFTextLayoutGetter nullGetter(nullptr, pageIndex);
-            m_scene.drawElements(painter, pageIndex, nullGetter, QTransform(), nullptr, convertor, errors);
-            pageContentStreamBuilder.end(painter);
-            modifier.markPageContentsChanged();
-        }
-        m_scene.clear();
-
-        if (modifier.finalize())
-        {
-            Q_EMIT m_widget->getToolManager()->documentModified(pdf::PDFModifiedDocument(modifier.getDocument(), nullptr, modifier.getFlags()));
-        }
+        writeSceneToDocument();
     }
+}
+
+bool SignaturePlugin::writeSceneToDocument()
+{
+    pdf::PDFColorConvertor convertor;
+    pdf::PDFDocumentModifier modifier(m_document);
+
+    std::set<pdf::PDFInteger> pageIndices = m_scene.getPageIndices();
+    for (pdf::PDFInteger pageIndex : pageIndices)
+    {
+        const pdf::PDFPage* page = m_document->getCatalog()->getPage(pageIndex);
+        pdf::PDFPageContentStreamBuilder pageContentStreamBuilder(modifier.getBuilder(),
+                                                                  pdf::PDFContentStreamBuilder::CoordinateSystem::PDF,
+                                                                  pdf::PDFPageContentStreamBuilder::Mode::PlaceAfter);
+        QPainter* painter = pageContentStreamBuilder.begin(page->getPageReference());
+        if (!painter)
+        {
+            return false;
+        }
+
+        QList<pdf::PDFRenderError> errors;
+        pdf::PDFTextLayoutGetter nullGetter(nullptr, pageIndex);
+        m_scene.drawElements(painter, pageIndex, nullGetter, QTransform(), nullptr, convertor, errors);
+        pageContentStreamBuilder.end(painter);
+        modifier.markPageContentsChanged();
+    }
+    m_scene.clear();
+
+    if (modifier.finalize())
+    {
+        Q_EMIT m_widget->getToolManager()->documentModified(pdf::PDFModifiedDocument(modifier.getDocument(), nullptr, modifier.getFlags()));
+    }
+
+    return true;
+}
+
+QWidget* SignaturePlugin::createSignaturesWidget()
+{
+    QWidget* widget = new QWidget(m_editorWidget);
+    m_signaturesLayout = new QVBoxLayout(widget);
+    m_signaturesLayout->setContentsMargins(0, 6, 0, 0);
+    updateSignatures();
+    return widget;
+}
+
+void SignaturePlugin::updateSignatures()
+{
+    if (!m_editorWidget || !m_signaturesLayout)
+    {
+        return;
+    }
+
+    QWidget* parent = m_signaturesLayout->parentWidget();
+    while (QLayoutItem* item = m_signaturesLayout->takeAt(0))
+    {
+        if (QWidget* widget = item->widget())
+        {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+
+    QLabel* label = new QLabel(tr("My signatures"), parent);
+    m_signaturesLayout->addWidget(label);
+
+    for (const SignatureLibrary::Signature& signature : SignatureLibrary::load())
+    {
+        QWidget* row = new QWidget(parent);
+        QHBoxLayout* rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+
+        // Signatures are dark, so they are displayed on white paper also in the dark theme
+        const QImage picture = SignatureLibrary::toPicture(signature.content, QSize(400, 80));
+        QPixmap pixmap(picture.size() + QSize(16, 8));
+        pixmap.fill(Qt::white);
+        QPainter painter(&pixmap);
+        painter.drawImage(8, 4, picture);
+        painter.end();
+
+        QToolButton* placeButton = new QToolButton(row);
+        placeButton->setObjectName("simpleTile");
+        placeButton->setIcon(QIcon(pixmap));
+        placeButton->setIconSize(QSize(200, 44));
+        placeButton->setToolTip(tr("Click, then click on the page, where you want to sign"));
+        placeButton->setAccessibleName(tr("Place signature"));
+        placeButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        connect(placeButton, &QToolButton::clicked, this, [this, content = signature.content]() { placeSignature(content); });
+        rowLayout->addWidget(placeButton, 1);
+
+        QToolButton* removeButton = new QToolButton(row);
+        removeButton->setText(QString(QChar(0x00D7)));
+        removeButton->setToolTip(tr("Remove this signature from the list"));
+        removeButton->setAccessibleName(tr("Remove signature"));
+        connect(removeButton, &QToolButton::clicked, this, [this, fileName = signature.fileName]()
+        {
+            if (QMessageBox::question(m_dataExchangeInterface->getMainWindow(), tr("My signatures"), tr("Do you want to remove this signature from the list? Signed documents are not changed."), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+            {
+                SignatureLibrary::remove(fileName);
+                updateSignatures();
+            }
+        });
+        rowLayout->addWidget(removeButton);
+        m_signaturesLayout->addWidget(row);
+    }
+
+    QToolButton* addButton = new QToolButton(parent);
+    addButton->setObjectName("simpleTile");
+    addButton->setText(tr("+ Add signature"));
+    addButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(addButton, &QToolButton::clicked, this, &SignaturePlugin::addSignature);
+    m_signaturesLayout->addWidget(addButton);
+}
+
+void SignaturePlugin::addSignature()
+{
+    AddSignatureDialog* dialog = new AddSignatureDialog(m_dataExchangeInterface->getMainWindow());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog]()
+    {
+        const QByteArray content = dialog->getContent();
+        if (!SignatureLibrary::add(content))
+        {
+            QMessageBox::critical(m_dataExchangeInterface->getMainWindow(), tr("Error"), tr("The signature cannot be stored."));
+            return;
+        }
+
+        updateSignatures();
+        placeSignature(content);
+    });
+    dialog->open();
+}
+
+void SignaturePlugin::placeSignature(const QByteArray& content)
+{
+    if (!m_scene.isActive())
+    {
+        return;
+    }
+
+    pdf::PDFCreatePCElementImageTool* tool = qobject_cast<pdf::PDFCreatePCElementImageTool*>(m_tools[StoredSignatureTool]);
+    tool->setContent(content);
+    tool->setClickPlacement(pdf::PDFCreatePCElementTool::ClickPlacement::Center, SignatureLibrary::getPageSize(content));
+    m_widget->getToolManager()->setActiveTool(tool);
 }
 
 void SignaturePlugin::onSignDigitally()
@@ -660,6 +825,7 @@ void SignaturePlugin::setActive(bool active)
         {
             delete m_editorWidget;
             m_editorWidget = nullptr;
+            m_signaturesLayout = nullptr;
         }
     }
 }
@@ -696,10 +862,13 @@ void SignaturePlugin::updateActions()
     // Tool actions
     for (auto actionId : { Text, FreehandCurve, AcceptMark, RejectMark,
                            Rectangle, RoundedRectangle, HorizontalLine,
-                           VerticalLine, Line, Dot, SvgImage })
+                           VerticalLine, Line, Dot, SvgImage, Date })
     {
         m_actions[actionId]->setEnabled(true);
     }
+
+    // Signature is placed by a click on its picture in the toolbox
+    m_actions[StoredSignature]->setEnabled(m_tools[StoredSignatureTool]->isActive());
 
     // Clear action
     QAction* clearAction = m_actions[Clear];
@@ -756,14 +925,21 @@ void SignaturePlugin::updateDockWidget()
 
     for (QAction* action : m_actions)
     {
-        m_editorWidget->addAction(action);
+        if (action != m_actions[StoredSignature])
+        {
+            m_editorWidget->addAction(action);
+        }
     }
 
     // The most used tools for filling of forms are always at the top of the toolbox
-    m_editorWidget->addQuickAction(m_actions[Text], tr("Text"));
-    m_editorWidget->addQuickAction(m_actions[AcceptMark], tr("Check"));
-    m_editorWidget->addQuickAction(m_actions[RejectMark], tr("X"));
+    m_editorWidget->addQuickAction(m_actions[Text], tr("Text"), "text");
+    m_editorWidget->addQuickAction(m_actions[AcceptMark], tr("Check"), "check");
+    m_editorWidget->addQuickAction(m_actions[RejectMark], tr("X"), "x");
+    m_editorWidget->addQuickAction(m_actions[Date], tr("Date"), "date");
+    m_editorWidget->addQuickAction(m_actions[Line], tr("Line"), "line");
+    m_editorWidget->addQuickAction(m_actions[SvgImage], tr("Image"), "image");
     m_editorWidget->setMarkSize(m_markSize);
+    m_editorWidget->addQuickWidget(createSignaturesWidget());
     connect(m_editorWidget, &pdf::PDFPageContentEditorWidget::markSizeChanged, this, &SignaturePlugin::onMarkSizeChanged);
 
     connect(m_editorWidget, &pdf::PDFPageContentEditorWidget::penChanged, this, &SignaturePlugin::onPenChanged);

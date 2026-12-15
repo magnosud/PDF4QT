@@ -30,7 +30,7 @@
 
 # Namespace of the deterministic (version 5) GUIDs of the generated components. The GUID
 # of a component is derived from the path of its file, so it is stable between builds.
-set(PDF4QT_WIX_OCR_GUID_NAMESPACE "3C6B0F0E-6E2A-4B7B-9C2D-5E4F8A1D7B21")
+set(PDF4QT_WIX_OCR_GUID_NAMESPACE "CC82CD39-7456-515E-B843-F81F989A17D0")
 
 # Appends a component with a single file to PDF4QT_WIX_OCR_COMPONENTS.
 #   RELATIVE_PATH - path of the file relative to the installation directory, with '/'

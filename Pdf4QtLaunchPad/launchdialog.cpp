@@ -84,7 +84,7 @@ LaunchDialog::~LaunchDialog()
 
 void LaunchDialog::startEditor()
 {
-    startProgram("Pdf4QtEditor");
+    startProgram("KlipPDF");
 }
 
 void LaunchDialog::startViewer()

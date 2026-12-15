@@ -1,3 +1,35 @@
+# KlipPDF - Viewer and Editor
+
+A free PDF viewer and editor for Windows. No ads, no account, no locked features.
+Your files stay on your computer.
+
+![Home page](docs/klippdf/home.png)
+
+- **Edit text** directly on the page
+- **Fill & Sign**: text, checks, today's date and your own signature (drawn, typed or a picture)
+- **Print preview** that shows each page before it is printed
+- **Organize pages**, combine and split files
+- **Read a scan**: text recognition that works offline
+- **Comments, passwords** and everything else of PDF4QT under *Advanced*
+- Pick your own **favorite color**
+
+| Fill & Sign | Print preview |
+| --- | --- |
+| ![Fill and sign](docs/klippdf/fill-and-sign.png) | ![Print preview](docs/klippdf/print-preview.png) |
+
+**Install:** download the `.msi` file from [Releases](../../releases) and run it. The installer
+is not digitally signed, so Windows may show a warning: choose *More info* and *Run anyway*.
+
+KlipPDF by KlipTools is a modified version of [PDF4QT](https://github.com/JakubMelka/PDF4QT) by
+Jakub Melka and Contributors, and it is released under the same [MIT license](LICENSE). It is an
+independent project, please do not report its problems to the author of PDF4QT. If you find it
+useful, consider [sponsoring the author of PDF4QT](https://github.com/sponsors/JakubMelka).
+Licenses of the used libraries are in [ThirdPartyNotices.txt](3rdparty_licenses/ThirdPartyNotices.txt).
+
+The original description of PDF4QT follows.
+
+---
+
 [![CI](https://github.com/JakubMelka/PDF4QT/actions/workflows/ci.yml/badge.svg)](https://github.com/JakubMelka/PDF4QT/actions/workflows/ci.yml)
 
 # PDF4QT

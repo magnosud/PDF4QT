@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 #include "pdfeditormainwindow.h"
+#include "pdfsimplelayout.h"
 #include "ui_pdfeditormainwindow.h"
 
 #include "pdfaboutdialog.h"
@@ -66,10 +67,10 @@
 #include <QFileDialog>
 #include <QLockFile>
 #include <QtPrintSupport/QPrinter>
-#include <QtPrintSupport/QPrintDialog>
 #include <QtConcurrent/QtConcurrent>
 #include <QToolButton>
 #include <QActionGroup>
+#include <QStackedWidget>
 
 #include "pdfdbgheap.h"
 
@@ -97,7 +98,9 @@ PDFEditorMainWindow::PDFEditorMainWindow(QWidget* parent) :
     m_progressTaskbarIndicator(new PDFWinTaskBarProgress(this)),
     m_progressBarOnStatusBar(nullptr),
     m_progressBarLeftLabelOnStatusBar(nullptr),
-    m_isChangingProgressStep(false)
+    m_isChangingProgressStep(false),
+    m_isSimpleLayout(PDFSimpleLayout::isEnabled()),
+    m_simpleLayout(nullptr)
 {
     ui->setupUi(this);
 
@@ -363,6 +366,31 @@ PDFEditorMainWindow::PDFEditorMainWindow(QWidget* parent) :
     m_actionManager->styleActions();
     m_programController->initActionComboBox(actionComboBox);
 
+    if (m_isSimpleLayout)
+    {
+        QStackedWidget* centralStack = new QStackedWidget(this);
+        centralStack->addWidget(takeCentralWidget());
+        setCentralWidget(centralStack);
+
+        PDFSimpleLayout::Widgets widgets;
+        widgets.mainWindow = this;
+        widgets.centralStack = centralStack;
+        widgets.pageNumberSpinBox = m_pageNumberSpinBox;
+        widgets.pageNumberLabel = m_pageNumberLabel;
+        widgets.pageZoomSpinBox = m_pageZoomSpinBox;
+        m_simpleLayout = new PDFSimpleLayout(widgets, m_programController, m_actionManager, this);
+    }
+    else
+    {
+        ui->menuView->addSeparator();
+        QAction* simpleLayoutAction = ui->menuView->addAction(tr("&Use Simple Layout"));
+        connect(simpleLayoutAction, &QAction::triggered, this, [this]()
+        {
+            PDFSimpleLayout::setEnabled(true);
+            QMessageBox::information(this, tr("Simple Layout"), tr("The simple layout will be used after the application is restarted."));
+        });
+    }
+
 #ifndef NDEBUG
     pdf::PDFWidgetUtils::checkMenuAccessibility(this);
 #endif
@@ -540,7 +568,7 @@ void PDFEditorMainWindow::setDocument(const pdf::PDFModifiedDocument& document)
         }
         else if (document.hasReset() && !document.hasPreserveUndoRedo())
         {
-            const bool showSidebar = m_programController->getSettings()->getSettings().m_showSidebarOnDocumentOpen;
+            const bool showSidebar = m_isSimpleLayout ? PDFSimpleLayout::isSidePanelRequested() : m_programController->getSettings()->getSettings().m_showSidebarOnDocumentOpen;
             m_sidebarDockWidget->setVisible(showSidebar);
         }
     }
@@ -549,6 +577,17 @@ void PDFEditorMainWindow::setDocument(const pdf::PDFModifiedDocument& document)
     {
         m_advancedFindDockWidget->hide();
     }
+
+    if (m_simpleLayout)
+    {
+        m_simpleLayout->onDocumentChanged(document);
+    }
+}
+
+QString PDFEditorMainWindow::getWindowStateKey() const
+{
+    // Toolbars of the simple layout are fixed, state of the classic layout must not be overwritten
+    return m_isSimpleLayout ? QString() : QStringLiteral("windowState");
 }
 
 void PDFEditorMainWindow::adjustToolbar(QToolBar* toolbar)
@@ -623,7 +662,7 @@ void PDFEditorMainWindow::dropEvent(QDropEvent* event)
     if (event->mimeData()->hasUrls())
     {
         QList<QUrl> urls = event->mimeData()->urls();
-        if (urls.size() == 1)
+        if (urls.size() == 1 && m_programController->askForSaveDocumentBeforeClose())
         {
             m_programController->openDocument(urls.front().toLocalFile());
             event->acceptProposedAction();

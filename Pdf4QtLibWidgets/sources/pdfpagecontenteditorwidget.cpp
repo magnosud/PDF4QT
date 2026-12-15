@@ -74,7 +74,7 @@ PDFPageContentEditorWidget::PDFPageContentEditorWidget(QWidget* parent) :
     m_quickToolsWidget = new QWidget(ui->dockWidgetContents);
     QVBoxLayout* quickToolsLayout = new QVBoxLayout(m_quickToolsWidget);
     quickToolsLayout->setContentsMargins(0, PDFWidgetUtils::scaleDPI_y(this, 6), 0, PDFWidgetUtils::scaleDPI_y(this, 6));
-    m_quickButtonsLayout = new QHBoxLayout();
+    m_quickButtonsLayout = new QGridLayout();
     m_quickButtonsLayout->setContentsMargins(0, 0, 0, 0);
     quickToolsLayout->addLayout(m_quickButtonsLayout);
 
@@ -192,7 +192,7 @@ void PDFPageContentEditorWidget::addAction(QAction* action)
     layoutButtonGrid(ui->toolGroupBoxLayout, m_toolButtons, m_toolBoxColumnCount);
 }
 
-void PDFPageContentEditorWidget::addQuickAction(QAction* action, const QString& text)
+void PDFPageContentEditorWidget::addQuickAction(QAction* action, const QString& text, const QString& icon)
 {
     QToolButton* button = new QToolButton(m_quickToolsWidget);
     button->setIcon(action->icon());
@@ -200,6 +200,7 @@ void PDFPageContentEditorWidget::addQuickAction(QAction* action, const QString& 
     button->setToolTip(getToolTipForAction(action));
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setIconSize(PDFWidgetUtils::scaleDPI(this, QSize(24, 24)));
+    button->setProperty("simpleIcon", icon);
     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     button->setCheckable(action->isCheckable());
     button->setChecked(action->isChecked());
@@ -211,13 +212,75 @@ void PDFPageContentEditorWidget::addQuickAction(QAction* action, const QString& 
         button->setEnabled(action->isEnabled());
     });
 
-    m_quickButtonsLayout->addWidget(button);
+    constexpr int columnCount = 3;
+    const int index = int(m_quickButtons.size());
+    m_quickButtonsLayout->addWidget(button, index / columnCount, index % columnCount);
+    m_quickButtonsLayout->setColumnStretch(index % columnCount, 1);
+    m_quickButtons.push_back(button);
     m_quickToolsWidget->setVisible(true);
+}
+
+void PDFPageContentEditorWidget::addQuickWidget(QWidget* widget)
+{
+    m_quickToolsWidget->layout()->addWidget(widget);
+    m_quickToolsWidget->setVisible(true);
+}
+
+void PDFPageContentEditorWidget::setSimplified(bool simplified)
+{
+    if (m_isSimplified == simplified)
+    {
+        return;
+    }
+
+    m_isSimplified = simplified;
+
+    if (!m_moreOptionsButton)
+    {
+        m_moreOptionsButton = new QToolButton(ui->dockWidgetContents);
+        m_moreOptionsButton->setObjectName("simpleMoreOptions");
+        m_moreOptionsButton->setCheckable(true);
+        m_moreOptionsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_moreOptionsButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        ui->dockWidgetContentsLayout->addWidget(m_moreOptionsButton);
+        connect(m_moreOptionsButton, &QToolButton::toggled, this, &PDFPageContentEditorWidget::updateSimplified);
+    }
+
+    for (QToolButton* button : m_quickButtons)
+    {
+        button->setObjectName(simplified ? QStringLiteral("simpleTile") : QString());
+        button->setToolButtonStyle(simplified ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonTextBesideIcon);
+        button->setMinimumHeight(simplified ? PDFWidgetUtils::scaleDPI_y(this, 72) : 0);
+        button->setSizePolicy(simplified ? QSizePolicy::Ignored : QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+    setMinimumWidth(simplified ? PDFWidgetUtils::scaleDPI_x(this, 300) : 0);
+
+    updateSimplified();
+}
+
+void PDFPageContentEditorWidget::updateSimplified()
+{
+    const bool isEverythingVisible = !m_isSimplified || m_moreOptionsButton->isChecked();
+    for (QWidget* widget : { ui->toolGroupBox, ui->adjustBox, ui->layoutGroupBox, ui->contentGroupBox })
+    {
+        widget->setVisible(isEverythingVisible);
+    }
+    m_settingsWidget->setSimplified(!isEverythingVisible);
+    ui->verticalLayout->setAlignment(ui->appearanceGroupBox, isEverythingVisible ? Qt::Alignment() : Qt::AlignTop);
+    ui->appearanceGroupBox->setTitle(isEverythingVisible ? tr("Appearance") : tr("Text"));
+
+    // In the simplified toolbox are the changes written, when the document is saved
+    ui->applyChangesButton->setVisible(m_isApplyChangesButtonVisible && !m_isSimplified);
+
+    m_moreOptionsButton->setVisible(m_isSimplified);
+    m_moreOptionsButton->setText(isEverythingVisible ? tr("Fewer options") : tr("More options"));
+    m_moreOptionsButton->setArrowType(isEverythingVisible ? Qt::UpArrow : Qt::DownArrow);
 }
 
 void PDFPageContentEditorWidget::setApplyChangesButtonVisible(bool visible)
 {
-    ui->applyChangesButton->setVisible(visible);
+    m_isApplyChangesButtonVisible = visible;
+    ui->applyChangesButton->setVisible(visible && !m_isSimplified);
 }
 
 void PDFPageContentEditorWidget::setMarkSize(PDFReal size)

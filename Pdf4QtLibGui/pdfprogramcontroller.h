@@ -74,6 +74,10 @@ public:
     virtual void setDocument(const pdf::PDFModifiedDocument& document) = 0;
     virtual void adjustToolbar(QToolBar* toolbar) = 0;
     virtual pdf::PDFTextSelection getSelectedText() const = 0;
+
+    /// Returns the key of the settings, under which the state of the window (positions
+    /// of toolbars and dock widgets) is stored. The state is not stored, if it is empty.
+    virtual QString getWindowStateKey() const { return QStringLiteral("windowState"); }
 };
 
 class PDF4QTLIBGUILIBSHARED_EXPORT PDFActionManager : public QObject
@@ -340,6 +344,19 @@ public:
     bool canClose() const;
     bool askForSaveDocumentBeforeClose();
 
+    /// Sets, if the changes held by the plugins are written into the document without
+    /// asking the user, when the document is saved, printed or closed.
+    void setWriteUnwrittenChangesSilently(bool enabled) { m_writeUnwrittenChangesSilently = enabled; }
+
+    /// Writes the changes held by the plugins into the document (without asking)
+    /// \returns False, if the changes were not written into the document
+    bool writeUnwrittenChanges();
+
+    /// Returns true, if a document is being read
+    bool isDocumentBeingOpened() const { return m_futureWatcher != nullptr; }
+
+    void showStatusBarMessage(const QString& message);
+
     virtual QString getOriginalFileName() const override;
     virtual pdf::PDFTextSelection getSelectedText() const override;
     virtual QMainWindow* getMainWindow() const override;
@@ -495,6 +512,7 @@ private:
 
     bool m_isBusy;
     bool m_isFactorySettingsBeingRestored;
+    bool m_writeUnwrittenChangesSilently = false;
     pdf::PDFProgress* m_progress;
 
     QStringList m_enabledPlugins;

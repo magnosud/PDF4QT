@@ -42,6 +42,9 @@ add_executable(Pdf4QtDiff
     settings.h
 )
 
+string(REPLACE "." "," PDF4QT_RC_VERSION "${PDF4QT_VERSION}")
+set_source_files_properties(icon.rc PROPERTIES COMPILE_DEFINITIONS "PDF4QT_RC_VERSION=${PDF4QT_RC_VERSION}")
+
 target_link_libraries(Pdf4QtDiff PRIVATE Pdf4QtLibCore Pdf4QtLibWidgets Qt6::Core Qt6::Gui Qt6::Widgets)
 
 set_target_properties(Pdf4QtDiff PROPERTIES

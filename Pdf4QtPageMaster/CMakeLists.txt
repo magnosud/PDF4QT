@@ -56,6 +56,9 @@ add_executable(Pdf4QtPageMaster
     app.qrc
 )
 
+string(REPLACE "." "," PDF4QT_RC_VERSION "${PDF4QT_VERSION}")
+set_source_files_properties(icon.rc PROPERTIES COMPILE_DEFINITIONS "PDF4QT_RC_VERSION=${PDF4QT_RC_VERSION}")
+
 target_link_libraries(Pdf4QtPageMaster PRIVATE Pdf4QtLibCore Pdf4QtLibWidgets Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent)
 
 set_target_properties(Pdf4QtPageMaster PROPERTIES

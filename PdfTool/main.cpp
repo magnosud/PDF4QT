@@ -33,7 +33,7 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication a(argc, argv);
-    QCoreApplication::setOrganizationName("MelkaJ");
+    QCoreApplication::setOrganizationName("KlipTools");
     QCoreApplication::setApplicationName("PdfTool");
     QCoreApplication::setApplicationVersion(pdf::PDF_LIBRARY_VERSION);
 

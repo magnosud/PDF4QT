@@ -34,6 +34,8 @@ namespace pdf
 class PDFPageContentEditorWidget;
 }
 
+class QVBoxLayout;
+
 namespace pdfplugin
 {
 
@@ -52,6 +54,8 @@ public:
     virtual void setDocument(const pdf::PDFModifiedDocument& document) override;
     virtual std::vector<QAction*> getActions() const override;
     virtual QString getPluginMenuName() const override;
+    virtual bool hasUnwrittenChanges() const override;
+    virtual bool writeUnwrittenChanges() override;
 
 private:
     void onSceneChanged(bool graphicsOnly);
@@ -60,6 +64,15 @@ private:
     void onToolActivityChanged();
     void onSceneEditElement(const std::set<pdf::PDFInteger>& elements);
     void onSignElectronically();
+
+    /// Writes the created graphics into the document
+    bool writeSceneToDocument();
+
+    /// Creates widget with signatures of the user
+    QWidget* createSignaturesWidget();
+    void updateSignatures();
+    void addSignature();
+    void placeSignature(const QByteArray& content);
     void onSignDigitally();
     void onOpenCertificatesManager();
     void onSceneActivityChanged();
@@ -90,6 +103,8 @@ private:
         Line,
         Dot,
         SvgImage,
+        Date,
+        StoredSignature,
         Clear,
 
         // Sign actions
@@ -113,6 +128,8 @@ private:
         LineTool,
         DotTool,
         ImageTool,
+        DateTool,
+        StoredSignatureTool,
         LastTool
     };
 
@@ -130,6 +147,7 @@ private:
     std::array<pdf::PDFWidgetTool*, LastTool> m_tools;
     pdf::PDFReal m_markSize = 12.0;
     pdf::PDFPageContentEditorWidget* m_editorWidget;
+    QVBoxLayout* m_signaturesLayout = nullptr;
 
     pdf::PDFPageContentScene m_scene;
     bool m_sceneSelectionChangeEnabled;

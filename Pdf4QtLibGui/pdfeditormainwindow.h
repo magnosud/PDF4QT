@@ -71,6 +71,7 @@ namespace pdfviewer
 {
 class PDFSidebarWidget;
 class PDFAdvancedFindWidget;
+class PDFSimpleLayout;
 
 class PDF4QTLIBGUILIBSHARED_EXPORT PDFEditorMainWindow : public QMainWindow, public IMainWindow
 {
@@ -91,6 +92,10 @@ public:
     virtual void setDocument(const pdf::PDFModifiedDocument& document) override;
     virtual void adjustToolbar(QToolBar* toolbar) override final;
     virtual pdf::PDFTextSelection getSelectedText() const override;
+    virtual QString getWindowStateKey() const override;
+
+    /// Returns the simple layout, or nullptr, if the classic layout is used
+    PDFSimpleLayout* getSimpleLayout() const { return m_simpleLayout; }
 
 protected:
     virtual void dragEnterEvent(QDragEnterEvent* event) override;
@@ -130,6 +135,8 @@ private:
     QProgressBar* m_progressBarOnStatusBar;
     QLabel* m_progressBarLeftLabelOnStatusBar;
     bool m_isChangingProgressStep;
+    bool m_isSimpleLayout;
+    PDFSimpleLayout* m_simpleLayout;
 };
 
 }   // namespace pdfviewer

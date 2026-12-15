@@ -83,6 +83,9 @@ public:
     virtual void dragEnterEvent(QDragEnterEvent* event) override;
     virtual void dropEvent(QDropEvent* event) override;
 
+    /// Adds the documents into the workspace
+    void addDocuments(const QStringList& fileNames);
+
     QSize getMinPageImageSize() const;
     QSize getDefaultPageImageSize() const;
     QSize getMaxPageImageSize() const;

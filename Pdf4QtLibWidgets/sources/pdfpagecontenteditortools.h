@@ -26,6 +26,8 @@
 #include "pdfwidgetsglobal.h"
 #include "pdfwidgettool.h"
 
+#include <functional>
+
 namespace pdf
 {
 
@@ -213,6 +215,9 @@ public:
     virtual void mouseReleaseEvent(QWidget* widget, QMouseEvent* event) override;
     virtual void mouseMoveEvent(QWidget* widget, QMouseEvent* event) override;
 
+    /// Sets the image, which is placed on the page
+    void setContent(const QByteArray& content);
+
 protected:
     virtual void setActiveImpl(bool active) override;
 
@@ -383,10 +388,23 @@ public:
     virtual void mouseMoveEvent(QWidget* widget, QMouseEvent* event) override;
     virtual void wheelEvent(QWidget* widget, QWheelEvent* event) override;
 
+    /// Sets the function, which returns the text placed by a single click. The text
+    /// is not typed by the user, when the function is set (for example today's date).
+    void setTextProvider(std::function<QString()> textProvider) { m_textProvider = std::move(textProvider); }
+
+    /// Returns true, if a text typed by the user was not placed on the page yet
+    bool hasUnfinishedText() const;
+
+    /// Places the text, which is being typed by the user, on the page
+    void commitUnfinishedText();
+
 private:
     void onPointPicked(pdf::PDFInteger pageIndex, QPointF pagePoint);
     void onRectanglePicked(pdf::PDFInteger pageIndex, QRectF pageRectangle);
     void startEditing(pdf::PDFInteger pageIndex, QRectF pageRectangle);
+
+    /// Adds an element with the typed text to the scene
+    void addEditedText();
 
     void finishEditing();
     void resetTool();
@@ -398,6 +416,7 @@ private:
     PDFPageContentElementTextBox* m_element;
     PDFTextEditPseudowidget* m_textEditWidget;
     bool m_isCreatedByClick = false;
+    std::function<QString()> m_textProvider;
 };
 
 }   // namespace pdf
